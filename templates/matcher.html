@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Resume ↔ JD Matcher</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <style>
+    :root { --bg: 246 248 252; --card: 255 255 255; --ring: 59 130 246; }
+    html, body { height: 100%; }
+    body { font-family: 'Inter', system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif; background: rgb(var(--bg)); }
+    .glass { backdrop-filter: blur(10px); background: rgba(255,255,255,0.7); }
+    .drop-zone.dragover { border-color: rgb(59,130,246); background: rgba(59,130,246,0.06); }
+    .gradient { background: linear-gradient(135deg, #0ea5e9 0%, #7c3aed 45%, #f43f5e 100%); }
+  </style>
+</head>
+<body class="min-h-screen">
+  <!-- Top Bar -->
+  <header class="gradient text-white">
+    <div class="max-w-7xl mx-auto px-6 py-6 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-2xl bg-white/10 flex items-center justify-center shadow">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-6 h-6"><path d="M15.75 2.25a.75.75 0 01.75.75v1.5h2.25a.75.75 0 010 1.5H16.5v1.5a.75.75 0 01-1.5 0V6H12.75a.75.75 0 010-1.5H15V3a.75.75 0 01.75-.75z"/><path fill-rule="evenodd" d="M3 6.75A2.25 2.25 0 015.25 4.5h5.69c.597 0 1.17.237 1.59.66l4.31 4.31c.423.42.66.992.66 1.59v7.79A2.25 2.25 0 0115.25 21H5.25A2.25 2.25 0 013 18.75V6.75zm3 2.25a.75.75 0 000 1.5h4.5a.75.75 0 000-1.5H6zm0 3a.75.75 0 000 1.5h9a.75.75 0 000-1.5H6zm0 3a.75.75 0 000 1.5h9a.75.75 0 000-1.5H6z" clip-rule="evenodd"/></svg>
+        </div>
+        <div>
+          <h1 class="text-2xl font-extrabold tracking-tight">Resume ↔ JD Matcher</h1>
+          <p class="text-white/80 text-sm">Upload resumes, paste JD, get ranked matches. Paragraph-aware ✓</p>
+        </div>
+      </div>
+      <div class="hidden md:flex items-center gap-3 text-sm text-white/90">
+        <span class="px-3 py-1 rounded-full bg-white/10">Semantic</span>
+        <span class="px-3 py-1 rounded-full bg-white/10">Paragraph-level</span>
+        <span class="px-3 py-1 rounded-full bg-white/10">Fast</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main -->
+  <main class="max-w-7xl mx-auto px-6 py-8 grid lg:grid-cols-2 gap-6">
+    <!-- Left: Controls -->
+    <section class="glass rounded-2xl shadow-lg p-6">
+      <h2 class="text-xl font-semibold mb-4">Job Description</h2>
+      <textarea id="jd" rows="8" class="w-full rounded-xl border border-gray-200 p-4 focus:outline-none focus:ring-2 focus:ring-blue-500 shadow-sm" placeholder="Paste the job description here...&#10;Example: Looking for a Python engineer with NLP, transformers, and production ML experience."></textarea>
+
+      <div class="mt-6 grid md:grid-cols-2 gap-6">
+        <div>
+          <label class="block text-sm font-medium mb-2">Similarity Threshold: <span id="threshLabel" class="font-semibold">0.55</span></label>
+          <input id="threshold" type="range" min="0.3" max="0.9" step="0.01" value="0.55" class="w-full" />
+          <p class="text-xs text-gray-600 mt-1">Higher = stricter matching. Typical: 0.50 – 0.70</p>
+        </div>
+        <div>
+          <label class="block text-sm font-medium mb-2">Resumes (.pdf, .docx)</label>
+          <div id="dropZone" class="drop-zone border-2 border-dashed border-gray-300 rounded-xl p-6 text-center transition cursor-pointer">
+            <p class="text-gray-700">Drag & drop files here or <span class="text-blue-600 underline">browse</span></p>
+            <input id="fileInput" type="file" accept=".pdf,.docx" multiple class="hidden" />
+          </div>
+          <ul id="fileList" class="mt-3 text-sm text-gray-700 space-y-1"></ul>
+        </div>
+      </div>
+
+      <div class="mt-6 flex items-center gap-3">
+        <button id="runBtn" class="px-5 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[.99] text-white font-semibold shadow">Run Matching</button>
+        <button id="clearBtn" class="px-5 py-3 rounded-xl bg-gray-100 hover:bg-gray-200 active:scale-[.99] font-semibold shadow">Clear</button>
+        <span id="status" class="text-sm text-gray-600"></span>
+      </div>
+
+      <details class="mt-6 bg-white/70 rounded-xl p-4 shadow-sm">
+        <summary class="cursor-pointer font-semibold">API Endpoint Settings</summary>
+        <div class="mt-3 text-sm text-gray-700">
+          <label class="block mb-1">API URL</label>
+          <input id="apiUrl" type="text" class="w-full rounded-lg border border-gray-200 p-2 focus:outline-none focus:ring-2 focus:ring-blue-500" value="http://localhost:5000/match" />
+          <p class="mt-2 text-xs text-gray-600">Point this to your backend (FastAPI/Flask). Must accept <code>multipart/form-data</code> with fields: <code>job_description</code>, <code>threshold</code>, <code>files[]</code>.</p>
+        </div>
+      </details>
+    </section>
+
+    <!-- Right: Results -->
+    <section class="glass rounded-2xl shadow-lg p-0 overflow-hidden">
+      <div class="px-6 pt-6 pb-4 flex items-center justify-between">
+        <div>
+          <h2 class="text-xl font-semibold">Results</h2>
+          <p class="text-sm text-gray-600">Sorted by similarity score. Click a row to see strongest paragraphs.</p>
+        </div>
+        <div class="text-sm text-gray-600 hidden md:block">
+          <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/70 shadow"><span class="w-2 h-2 rounded-full bg-green-500"></span> Match</span>
+          <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/70 shadow ml-2"><span class="w-2 h-2 rounded-full bg-rose-500"></span> Flagged</span>
+        </div>
+      </div>
+
+      <div id="resultsWrap" class="bg-white/60 border-t border-gray-100">
+        <div class="p-6" id="emptyState">
+          <div class="text-center text-gray-600">
+            <svg class="mx-auto mb-3 w-12 h-12 text-gray-400" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M8.25 6.75h12m-12 3H18M8.25 12.75H18M9 18.75l-2.784-2.784A2.25 2.25 0 015.25 14.375V5.25A2.25 2.25 0 017.5 3h6.75"/></svg>
+            <p class="font-medium">No results yet</p>
+            <p class="text-sm">Upload resumes, paste the JD, and click <span class="font-semibold">Run Matching</span>.</p>
+          </div>
+        </div>
+        <div class="hidden" id="tableWrap">
+          <div class="overflow-x-auto">
+            <table class="min-w-full text-sm">
+              <thead class="bg-gray-50">
+                <tr>
+                  <th class="px-4 py-3 text-left font-semibold text-gray-700">Rank</th>
+                  <th class="px-4 py-3 text-left font-semibold text-gray-700">File</th>
+                  <th class="px-4 py-3 text-left font-semibold text-gray-700">Score</th>
+                  <th class="px-4 py-3 text-left font-semibold text-gray-700">Status</th>
+                </tr>
+              </thead>
+              <tbody id="resultsBody" class="bg-white/80 divide-y divide-gray-100"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Drawer for paragraph details -->
+  <div id="drawer" class="fixed inset-0 hidden">
+    <div class="absolute inset-0 bg-black/30" id="drawerBackdrop"></div>
+    <aside class="absolute right-0 top-0 h-full w-full sm:w-[480px] bg-white shadow-2xl p-6 overflow-y-auto">
+      <div class="flex items-center justify-between">
+        <h3 id="drawerTitle" class="text-lg font-semibold">Paragraph Matches</h3>
+        <button id="drawerClose" class="p-2 rounded-lg hover:bg-gray-100">
+          <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clip-rule="evenodd"/></svg>
+        </button>
+      </div>
+      <div id="drawerContent" class="mt-4 space-y-4 text-sm"></div>
+    </aside>
+  </div>
+
+  <template id="rowTemplate">
+    <tr class="hover:bg-blue-50/40 transition cursor-pointer">
+      <td class="px-4 py-3 font-medium text-gray-700">#</td>
+      <td class="px-4 py-3 text-gray-800">file.docx</td>
+      <td class="px-4 py-3 tabular-nums">0.00</td>
+      <td class="px-4 py-3"><span class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full text-xs font-semibold"><span class="w-1.5 h-1.5 rounded-full"></span><span class="status-text"></span></span></td>
+    </tr>
+  </template>
+
+  <script>
+    // === CONFIG ===
+    let API_URL_INPUT; // Will be set after DOM loaded
+
+    // === DOM ===
+    const jd = document.getElementById('jd');
+    const threshold = document.getElementById('threshold');
+    const threshLabel = document.getElementById('threshLabel');
+    const dropZone = document.getElementById('dropZone');
+    const fileInput = document.getElementById('fileInput');
+    const fileList = document.getElementById('fileList');
+    const runBtn = document.getElementById('runBtn');
+    const clearBtn = document.getElementById('clearBtn');
+    const statusEl = document.getElementById('status');
+    const apiUrl = document.getElementById('apiUrl');
+    const emptyState = document.getElementById('emptyState');
+    const tableWrap = document.getElementById('tableWrap');
+    const resultsBody = document.getElementById('resultsBody');
+    const rowTemplate = document.getElementById('rowTemplate');
+    const drawer = document.getElementById('drawer');
+    const drawerBackdrop = document.getElementById('drawerBackdrop');
+    const drawerClose = document.getElementById('drawerClose');
+    const drawerTitle = document.getElementById('drawerTitle');
+    const drawerContent = document.getElementById('drawerContent');
+
+    // === STATE ===
+    const files = [];
+    let lastResults = [];
+
+    // === Helpers ===
+    function humanScore(x) { return Number(x).toFixed(2); }
+    function showStatus(msg, kind = 'info') {
+      const colors = { info: 'text-gray-700', ok: 'text-emerald-700', warn: 'text-amber-700', err: 'text-rose-700' };
+      statusEl.className = `text-sm ${colors[kind]}`;
+      statusEl.textContent = msg;
+    }
+    function renderFiles() {
+      fileList.innerHTML = '';
+      files.forEach((f, i) => {
+        const li = document.createElement('li');
+        li.innerHTML = `<span class="px-2 py-1 rounded bg-white/80 shadow">${f.name}</span>`;
+        fileList.appendChild(li);
+      });
+    }
+    function openDrawer(title, paragraphs = []) {
+      drawerTitle.textContent = title;
+      drawerContent.innerHTML = '';
+      if (!paragraphs.length) {
+        drawerContent.innerHTML = '<p class="text-gray-600">No paragraph details provided by server.</p>';
+      } else {
+        paragraphs.forEach((p, idx) => {
+          const wrap = document.createElement('div');
+          wrap.className = 'border border-gray-200 rounded-lg p-3 bg-white';
+          wrap.innerHTML = `<div class="flex items-center justify-between mb-2"><span class="text-xs uppercase tracking-wide text-gray-500">Paragraph ${idx+1}</span><span class="text-xs tabular-nums font-semibold">Score ${humanScore(p.score ?? 0)}</span></div><p class="whitespace-pre-wrap text-gray-800">${(p.text || '').replace(/[<>]/g, c => ({'<':'&lt;','>':'&gt;'}[c]))}</p>`;
+          drawerContent.appendChild(wrap);
+        });
+      }
+      drawer.classList.remove('hidden');
+    }
+
+    // === Events ===
+    threshold.addEventListener('input', () => { threshLabel.textContent = threshold.value; });
+
+    dropZone.addEventListener('click', () => fileInput.click());
+    dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.classList.add('dragover'); });
+    dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+    dropZone.addEventListener('drop', (e) => {
+      e.preventDefault(); dropZone.classList.remove('dragover');
+      const dropped = Array.from(e.dataTransfer.files || []);
+      addFiles(dropped);
+    });
+
+    fileInput.addEventListener('change', () => addFiles(Array.from(fileInput.files || [])));
+
+    function addFiles(newFiles) {
+      const allowed = ['application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'];
+      newFiles.forEach(f => {
+        if (!allowed.includes(f.type) && !f.name.endsWith('.pdf') && !f.name.endsWith('.docx')) return;
+        if (!files.find(x => x.name === f.name && x.size === f.size)) files.push(f);
+      });
+      renderFiles();
+    }
+
+    clearBtn.addEventListener('click', () => {
+      jd.value = '';
+      files.splice(0, files.length);
+      renderFiles();
+      resultsBody.innerHTML = '';
+      tableWrap.classList.add('hidden');
+      emptyState.classList.remove('hidden');
+      showStatus('Cleared.');
+    });
+
+    runBtn.addEventListener('click', async () => {
+      const API_URL = apiUrl.value.trim();
+      if (!jd.value.trim()) { showStatus('Please paste the job description.', 'warn'); return; }
+      if (!files.length) { showStatus('Please add at least one resume (.pdf or .docx).', 'warn'); return; }
+
+      const form = new FormData();
+      form.append('job_description', jd.value.trim());
+      form.append('threshold', threshold.value);
+      files.forEach(f => form.append('files', f, f.name));
+
+      runBtn.disabled = true; runBtn.textContent = 'Matching…';
+      showStatus('Uploading & matching…');
+
+      try {
+        const res = await fetch(API_URL, { method: 'POST', body: form });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        const results = (data.results || []).slice().sort((a,b) => (b.similarity_score||0) - (a.similarity_score||0));
+        lastResults = results;
+        renderTable(results, data.threshold ?? Number(threshold.value));
+        showStatus(`Found ${results.length} result(s).`, 'ok');
+      } catch (err) {
+        console.error(err);
+        showStatus('Request failed. Check API URL and CORS settings in your backend.', 'err');
+      } finally {
+        runBtn.disabled = false; runBtn.textContent = 'Run Matching';
+      }
+    });
+
+    function renderTable(results, thr) {
+      resultsBody.innerHTML = '';
+      if (!results.length) {
+        tableWrap.classList.add('hidden');
+        emptyState.classList.remove('hidden');
+        return;
+      }
+
+      emptyState.classList.add('hidden');
+      tableWrap.classList.remove('hidden');
+
+      results.forEach((r, idx) => {
+        const tr = rowTemplate.content.firstElementChild.cloneNode(true);
+        const tds = tr.querySelectorAll('td');
+        tds[0].textContent = String(idx + 1);
+        tds[1].textContent = r.filename || r.file || 'resume';
+        tds[2].textContent = humanScore(r.similarity_score ?? 0);
+
+        const chip = tds[3].querySelector('span');
+        const dot = chip.querySelector('span');
+        const stext = chip.querySelector('.status-text');
+        const isMatch = (typeof r.match === 'boolean') ? r.match : (Number(r.similarity_score||0) >= Number(thr));
+        if (isMatch) {
+          chip.className = 'inline-flex items-center gap-2 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700';
+          dot.className = 'w-1.5 h-1.5 rounded-full bg-green-500';
+          stext.textContent = 'MATCH';
+        } else {
+          chip.className = 'inline-flex items-center gap-2 px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-50 text-rose-700';
+          dot.className = 'w-1.5 h-1.5 rounded-full bg-rose-500';
+          stext.textContent = 'FLAGGED';
+        }
+
+        tr.addEventListener('click', () => {
+          const paras = (r.top_paragraphs || []).slice(0, 6); // show up to 6
+          openDrawer(r.filename || r.file || 'resume', paras);
+        });
+
+        resultsBody.appendChild(tr);
+      });
+    }
+
+    drawerBackdrop.addEventListener('click', () => drawer.classList.add('hidden'));
+    drawerClose.addEventListener('click', () => drawer.classList.add('hidden'));
+  </script>
+</body>
+</html>
